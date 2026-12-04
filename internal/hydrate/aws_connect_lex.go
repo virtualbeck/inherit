@@ -2,7 +2,10 @@ package hydrate
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"sort"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/connect"
@@ -14,6 +17,7 @@ import (
 
 func init() {
 	register("aws_connect_instance", hydrateConnectInstance)
+	register("aws_connect_user", hydrateConnectUser)
 	register("aws_lexv2models_bot", hydrateLexBot)
 }
 
@@ -59,6 +63,63 @@ func connectInstanceConfig(out *connect.DescribeInstanceOutput, attrs []connectt
 	for _, a := range attrs {
 		if key, ok := connectInstanceAttributes[a.AttributeType]; ok {
 			cfg[key] = aws.ToString(a.Value) == "true"
+		}
+	}
+	return cfg
+}
+
+// r.ID is <instance_id>:<user_id>, the provider's import form.
+func hydrateConnectUser(ctx context.Context, c *Clients, r model.Resource) (map[string]any, error) {
+	instanceID, userID, ok := strings.Cut(r.ID, ":")
+	if !ok {
+		return nil, fmt.Errorf("connect user ID %q is not <instance_id>:<user_id>", r.ID)
+	}
+	out, err := connect.NewFromConfig(c.Cfg(r.Region)).DescribeUser(ctx, &connect.DescribeUserInput{InstanceId: &instanceID, UserId: &userID})
+	if err != nil {
+		return nil, connectUserLookupError(err)
+	}
+	if out.User == nil {
+		return nil, fmt.Errorf("not found")
+	}
+	return connectUserConfig(instanceID, out.User), nil
+}
+
+func connectUserLookupError(err error) error {
+	if _, notFound := errors.AsType[*connecttypes.ResourceNotFoundException](err); notFound {
+		return skip("deleted user still listed by the tagging index")
+	}
+	return err
+}
+
+func connectUserConfig(instanceID string, u *connecttypes.User) map[string]any {
+	profiles := append([]string(nil), u.SecurityProfileIds...)
+	sort.Strings(profiles)
+	cfg := map[string]any{
+		"instance_id":          instanceID,
+		"name":                 aws.ToString(u.Username),
+		"routing_profile_id":   aws.ToString(u.RoutingProfileId),
+		"security_profile_ids": toAny(profiles),
+	}
+	if h := aws.ToString(u.HierarchyGroupId); h != "" {
+		cfg["hierarchy_group_id"] = h
+	}
+	if pc := u.PhoneConfig; pc != nil {
+		phone := map[string]any{"phone_type": string(pc.PhoneType), "auto_accept": pc.AutoAccept,
+			"after_contact_work_time_limit": pc.AfterContactWorkTimeLimit}
+		if d := aws.ToString(pc.DeskPhoneNumber); d != "" {
+			phone["desk_phone_number"] = d
+		}
+		cfg["phone_config"] = []any{phone}
+	}
+	if ii := u.IdentityInfo; ii != nil {
+		identity := map[string]any{}
+		for key, v := range map[string]*string{"first_name": ii.FirstName, "last_name": ii.LastName, "email": ii.Email, "secondary_email": ii.SecondaryEmail} {
+			if s := aws.ToString(v); s != "" {
+				identity[key] = s
+			}
+		}
+		if len(identity) > 0 {
+			cfg["identity_info"] = []any{identity}
 		}
 	}
 	return cfg

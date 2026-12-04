@@ -7,6 +7,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
+	rgttypes "github.com/aws/aws-sdk-go-v2/service/resourcegroupstaggingapi/types"
 
 	"github.com/virtualbeck/inherit/model"
 )
@@ -119,5 +120,31 @@ func TestSweepReportsCancellation(t *testing.T) {
 	_, _, _, err := Sweep(ctx, cfg, Options{Account: "1", Regions: []string{"us-east-1", "us-west-2"}})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("want context.Canceled, got %v", err)
+	}
+}
+
+// Resources nested under a Connect instance carry their own kind; the ID becomes the provider's instance_id:sub_id import form.
+func TestToResourceSplitsConnectSubResources(t *testing.T) {
+	cases := map[string][2]string{
+		"arn:aws:connect:us-east-1:111111111111:instance/inst-1":                           {"instance", "inst-1"},
+		"arn:aws:connect:us-east-1:111111111111:instance/inst-1/agent/user-1":              {"agent", "inst-1:user-1"},
+		"arn:aws:connect:us-east-1:111111111111:instance/inst-1/evaluation-form/form-1":    {"evaluation-form", "inst-1:form-1"},
+		"arn:aws:connect:us-east-1:111111111111:instance/inst-1/contact-evaluation/eval-1": {"contact-evaluation", "inst-1:eval-1"},
+	}
+	for arn, want := range cases {
+		r, ok := toResource(rgttypes.ResourceTagMapping{ResourceARN: aws.String(arn)})
+		if !ok || r.Type != want[0] || r.ID != want[1] {
+			t.Errorf("%s: type %q id %q, want %q %q", arn, r.Type, r.ID, want[0], want[1])
+		}
+	}
+}
+
+// A contact evaluation scores one customer contact: runtime data, not configuration.
+func TestConnectContactEvaluationIsEphemeral(t *testing.T) {
+	if !IsEphemeral(model.Resource{Service: "connect", Type: "contact-evaluation"}) {
+		t.Error("connect.contact-evaluation should be ephemeral")
+	}
+	if IsEphemeral(model.Resource{Service: "connect", Type: "evaluation-form"}) {
+		t.Error("connect.evaluation-form is configuration, not ephemeral")
 	}
 }

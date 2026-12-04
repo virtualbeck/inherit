@@ -52,6 +52,7 @@ var ephemeral = map[[2]string]bool{
 	{"sagemaker", "training-job"}:                  true,
 	{"sagemaker", "transform-job"}:                 true,
 	{"cloudformation", "changeSet"}:                true,
+	{"connect", "contact-evaluation"}:              true,
 }
 
 func IsEphemeral(r model.Resource) bool { return ephemeral[[2]string{r.Service, r.Type}] }
@@ -189,6 +190,15 @@ func sweepRegion(ctx context.Context, cfg aws.Config, region string) ([]model.Re
 	return out, nil
 }
 
+// connectSubResource turns <instance>/<kind>/<id> into kind and the provider's <instance>:<id> import form.
+func connectSubResource(rtype, id string) (string, string) {
+	parts := strings.Split(id, "/")
+	if len(parts) != 3 {
+		return rtype, id
+	}
+	return parts[1], parts[0] + ":" + parts[2]
+}
+
 func toResource(m rgttypes.ResourceTagMapping) (model.Resource, bool) {
 	arn := aws.ToString(m.ResourceARN)
 	partition, service, region, account, resource, ok := model.ParseARN(arn)
@@ -198,6 +208,9 @@ func toResource(m rgttypes.ResourceTagMapping) (model.Resource, bool) {
 	// apigateway ARNs have a leading slash: ::/restapis/<id>
 	resource = strings.TrimPrefix(resource, "/")
 	rtype, id := model.SplitResource(resource)
+	if service == "connect" && rtype == "instance" {
+		rtype, id = connectSubResource(rtype, id)
+	}
 	r := model.Resource{
 		ARN:     arn,
 		Service: service,

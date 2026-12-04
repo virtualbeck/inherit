@@ -1,6 +1,7 @@
 package hydrate
 
 import (
+	"errors"
 	"reflect"
 	"testing"
 
@@ -16,6 +17,7 @@ import (
 func TestConnectAndLexResolve(t *testing.T) {
 	for arn, want := range map[[2]string]string{
 		{"connect", "instance"}: "aws_connect_instance",
+		{"connect", "agent"}:    "aws_connect_user",
 		{"lex", "bot"}:          "aws_lexv2models_bot",
 	} {
 		if got := ResolveTFType(model.Resource{Service: arn[0], Type: arn[1]}); got != want {
@@ -72,5 +74,37 @@ func TestLexBotConfig(t *testing.T) {
 	})
 	if m, _ := network["members"].([]any); len(m) != 1 || !reflect.DeepEqual(m[0], map[string]any{"id": "B1", "name": "support", "alias_id": "A1", "alias_name": "live", "version": "3"}) {
 		t.Errorf("members = %#v", network["members"])
+	}
+}
+
+func TestConnectUserConfig(t *testing.T) {
+	u := connecttypes.User{
+		Username: aws.String("jdoe"), RoutingProfileId: aws.String("rp-1"), SecurityProfileIds: []string{"sp-2", "sp-1"},
+		HierarchyGroupId: aws.String("hg-1"),
+		PhoneConfig: &connecttypes.UserPhoneConfig{PhoneType: connecttypes.PhoneTypeSoftPhone, AutoAccept: false,
+			AfterContactWorkTimeLimit: 30},
+		IdentityInfo: &connecttypes.UserIdentityInfo{FirstName: aws.String("J"), LastName: aws.String("Doe"), Email: aws.String("j@example.com")},
+	}
+	got := connectUserConfig("inst-1", &u)
+	want := map[string]any{
+		"instance_id": "inst-1", "name": "jdoe", "routing_profile_id": "rp-1",
+		"security_profile_ids": []any{"sp-1", "sp-2"}, "hierarchy_group_id": "hg-1",
+		"phone_config":  []any{map[string]any{"phone_type": "SOFT_PHONE", "auto_accept": false, "after_contact_work_time_limit": int32(30)}},
+		"identity_info": []any{map[string]any{"first_name": "J", "last_name": "Doe", "email": "j@example.com"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("connectUserConfig =\n%#v\nwant\n%#v", got, want)
+	}
+}
+
+// The tagging index keeps listing deleted users for a while; those are skipped, not failures.
+func TestDeletedConnectUserIsSkipped(t *testing.T) {
+	err := connectUserLookupError(&connecttypes.ResourceNotFoundException{Message: aws.String("User not found: u-1")})
+	if !errors.Is(err, ErrSkipped) {
+		t.Errorf("not-found user: %v, want a skip", err)
+	}
+	other := connectUserLookupError(&connecttypes.AccessDeniedException{Message: aws.String("denied")})
+	if errors.Is(other, ErrSkipped) {
+		t.Errorf("access denied must stay a failure, got a skip")
 	}
 }

@@ -152,8 +152,9 @@ inherit-123456789012/
 Accounts in an AWS Organization carry resources that governance stamps into
 every account and region: Control Tower, SSM Quick Setup, StackSet stacks and
 their children, GuardDuty's SSM association, and account settings such as
-Security Hub, the Resource Explorer index and DefaultView, and SSM service
-settings. `scan` marks them with a `baseline` reason in `inventory.json` and
+Security Hub (the hub, finding aggregator, standards and controls, only where
+another account administers it), the Resource Explorer index and DefaultView,
+and SSM service settings. `scan` marks them with a `baseline` reason in `inventory.json` and
 leaves them out of the project, since governance, not the account, owns them;
 a region holding only baseline is dropped like an empty one. `--baseline
 <regex>` (repeatable) adds organization-specific patterns, matched against

@@ -41,11 +41,24 @@ func gapFillSecurityHubAccount(ctx context.Context, c *Clients, region string) (
 	if account == "" {
 		return nil, nil
 	}
+	admin, _ := cl.GetAdministratorAccount(ctx, &securityhub.GetAdministratorAccountInput{})
 	return []model.Resource{{
 		Service: "securityhub", Type: "hub", TFType: "aws_securityhub_account",
 		Region: region, ID: account, ImportID: account,
-		Config: cfg,
+		Config:         cfg,
+		AdministeredBy: securityHubAdministrator(admin, account),
 	}}, nil
+}
+
+// Another account administering this hub means an organization manages it; a failed lookup claims nothing.
+func securityHubAdministrator(out *securityhub.GetAdministratorAccountOutput, self string) string {
+	if out == nil || out.Administrator == nil {
+		return ""
+	}
+	if id := aws.ToString(out.Administrator.AccountId); id != self {
+		return id
+	}
+	return ""
 }
 
 func gapFillSecurityHubFindingAggregator(ctx context.Context, c *Clients, region string) ([]model.Resource, error) {

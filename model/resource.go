@@ -22,6 +22,8 @@ type Resource struct {
 	ImportID string `json:"import_id,omitempty"`
 	// Baseline names why organization governance, not this account's IaC, owns the resource; such resources are not emitted.
 	Baseline string `json:"baseline,omitempty"`
+	// AdministeredBy is the account AWS reports as administering this resource's service from outside, such as an organization's Security Hub administrator.
+	AdministeredBy string `json:"administered_by,omitempty"`
 }
 
 type Inventory struct {

@@ -26,11 +26,17 @@ var (
 
 // Per-account governance settings; a resource explorer view counts only as AWS's DefaultView.
 var accountSettings = map[string]func(model.Resource) bool{
-	"aws_securityhub_account":            func(model.Resource) bool { return true },
-	"aws_securityhub_finding_aggregator": func(model.Resource) bool { return true },
-	"aws_resourceexplorer2_index":        func(model.Resource) bool { return true },
-	"aws_resourceexplorer2_view":         func(r model.Resource) bool { return cfgString(r, "name") == "DefaultView" },
-	"aws_ssm_service_setting":            func(model.Resource) bool { return true },
+	"aws_resourceexplorer2_index": func(model.Resource) bool { return true },
+	"aws_resourceexplorer2_view":  func(r model.Resource) bool { return cfgString(r, "name") == "DefaultView" },
+	"aws_ssm_service_setting":     func(model.Resource) bool { return true },
+}
+
+// Security Hub types an organization administrator manages for a member account, per region.
+var securityHubTypes = map[string]bool{
+	"aws_securityhub_account":                true,
+	"aws_securityhub_finding_aggregator":     true,
+	"aws_securityhub_standards_subscription": true,
+	"aws_securityhub_standards_control":      true,
 }
 
 // Child types and the attribute naming their parent.
@@ -47,9 +53,15 @@ var parentAttr = map[string]string{
 func Mark(inv *model.Inventory, patterns []*regexp.Regexp) map[string]int {
 	counts := map[string]int{}
 	parents := map[string]string{} // region + "\x00" + identity -> reason
+	administeredHubs := map[string]bool{}
+	for _, r := range inv.Resources {
+		if r.TFType == "aws_securityhub_account" && r.AdministeredBy != "" {
+			administeredHubs[r.Region] = true
+		}
+	}
 	for i := range inv.Resources {
 		r := &inv.Resources[i]
-		if reason := builtIn(*r); reason != "" {
+		if reason := builtIn(*r, administeredHubs); reason != "" {
 			r.Baseline = reason
 		} else if matchesAny(*r, patterns) {
 			r.Baseline = UserPattern
@@ -72,7 +84,7 @@ func Mark(inv *model.Inventory, patterns []*regexp.Regexp) map[string]int {
 	return counts
 }
 
-func builtIn(r model.Resource) string {
+func builtIn(r model.Resource, administeredHubs map[string]bool) string {
 	ids := identities(r)
 	switch {
 	case anyMatch(controlTowerRe, ids):
@@ -83,6 +95,9 @@ func builtIn(r model.Resource) string {
 		return StackSet
 	case r.TFType == "aws_ssm_association" && (guardDutyRe.MatchString(cfgString(r, "name")) || r.Tags["GuardDutyManaged"] == "true"):
 		return GuardDuty
+	}
+	if securityHubTypes[r.TFType] && administeredHubs[r.Region] {
+		return AccountSetting
 	}
 	if is, ok := accountSettings[r.TFType]; ok && is(r) {
 		return AccountSetting

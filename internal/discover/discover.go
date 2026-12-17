@@ -26,6 +26,8 @@ type Options struct {
 	// Services, if set, is an allowlist applied first.
 	Services []string
 	OnRegion func(region string, found int, err error)
+	// OnListError reports an untagged-resource listing that failed; discovery goes on without it.
+	OnListError func(err error)
 }
 
 // Backups, snapshots, sessions, and types emitted via fanout.
@@ -128,6 +130,12 @@ func Sweep(ctx context.Context, cfg aws.Config, opt Options) (model.Inventory, i
 	)
 	par.Each(opt.Regions, opt.Concurrency, func(region string) {
 		res, err := sweepRegion(ctx, cfg, region)
+		var listErrs []error
+		if err == nil {
+			var listed []model.Resource
+			listed, listErrs = untagged(ctx, cfg, scope{Region: region, Partition: opt.Partition, Account: opt.Account}, regionalListers)
+			res = append(res, listed...)
+		}
 		kept, excludedInRegion := filterResources(res, allow, excludedServices, excludedTypes, opt.IncludeEphemeral)
 		if opt.OnRegion != nil {
 			opt.OnRegion(region, len(kept), err)
@@ -138,14 +146,19 @@ func Sweep(ctx context.Context, cfg aws.Config, opt Options) (model.Inventory, i
 			errs = append(errs, fmt.Errorf("%s: %w", region, err))
 			return
 		}
+		reportListErrors(opt, listErrs)
 		excludedHits += excludedInRegion
 		skipped += len(res) - excludedInRegion - len(kept)
-		for _, r := range kept {
-			if _, ok := byARN[r.ARN]; !ok { // global resource seen from another region
-				byARN[r.ARN] = r
-			}
-		}
+		addNew(byARN, kept)
 	})
+
+	if len(opt.Regions) > 0 && ctx.Err() == nil {
+		listed, listErrs := untagged(ctx, cfg, scope{Region: opt.Regions[0], Partition: opt.Partition, Account: opt.Account}, globalListers)
+		kept, excludedGlobal := filterResources(listed, allow, excludedServices, excludedTypes, opt.IncludeEphemeral)
+		reportListErrors(opt, listErrs)
+		excludedHits += excludedGlobal
+		addNew(byARN, kept)
+	}
 
 	inv := model.Inventory{
 		Account:   opt.Account,
@@ -165,6 +178,15 @@ func Sweep(ctx context.Context, cfg aws.Config, opt Options) (model.Inventory, i
 		return inv, skipped, excludedHits, fmt.Errorf("discovery failed in every region: %v", errs[0])
 	}
 	return inv, skipped, excludedHits, nil
+}
+
+func reportListErrors(opt Options, errs []error) {
+	if opt.OnListError == nil {
+		return
+	}
+	for _, err := range errs {
+		opt.OnListError(err)
+	}
 }
 
 func sweepRegion(ctx context.Context, cfg aws.Config, region string) ([]model.Resource, error) {
@@ -200,7 +222,25 @@ func connectSubResource(rtype, id string) (string, string) {
 }
 
 func toResource(m rgttypes.ResourceTagMapping) (model.Resource, bool) {
-	arn := aws.ToString(m.ResourceARN)
+	r, ok := resourceFromARN(aws.ToString(m.ResourceARN))
+	if !ok {
+		return model.Resource{}, false
+	}
+	for _, t := range m.Tags {
+		k := aws.ToString(t.Key)
+		// Provider never stores aws:* tags; emitting them drifts.
+		if strings.HasPrefix(k, "aws:") {
+			continue
+		}
+		if r.Tags == nil {
+			r.Tags = map[string]string{}
+		}
+		r.Tags[k] = aws.ToString(t.Value)
+	}
+	return r, true
+}
+
+func resourceFromARN(arn string) (model.Resource, bool) {
 	partition, service, region, account, resource, ok := model.ParseARN(arn)
 	if !ok {
 		return model.Resource{}, false
@@ -220,16 +260,5 @@ func toResource(m rgttypes.ResourceTagMapping) (model.Resource, bool) {
 		ID:      id,
 	}
 	_ = partition
-	for _, t := range m.Tags {
-		k := aws.ToString(t.Key)
-		// Provider never stores aws:* tags; emitting them drifts.
-		if strings.HasPrefix(k, "aws:") {
-			continue
-		}
-		if r.Tags == nil {
-			r.Tags = map[string]string{}
-		}
-		r.Tags[k] = aws.ToString(t.Value)
-	}
 	return r, true
 }

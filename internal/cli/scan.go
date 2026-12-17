@@ -109,6 +109,9 @@ func scanCmd() *cobra.Command {
 						fmt.Fprintf(os.Stderr, "  %-16s %d\n", region, found)
 					}
 				},
+				OnListError: func(err error) {
+					fmt.Fprintf(os.Stderr, "  ! %v\n", err)
+				},
 			})
 			if err != nil {
 				return err

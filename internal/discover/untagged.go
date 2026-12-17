@@ -40,11 +40,16 @@ var (
 		listDBInstances,
 		listDBClusters,
 		listSNSTopics,
-		listLoadBalancers,
+		listLoadBalancersAndListeners,
 		listTransferServersAndUsers,
 	}
 	globalListers = []arnLister{listS3Buckets}
 )
+
+func init() {
+	regionalListers = append(regionalListers, cloudControlListers(false)...)
+	globalListers = append(globalListers, cloudControlListers(true)...)
+}
 
 func untagged(ctx context.Context, cfg aws.Config, s scope, listers []arnLister) ([]model.Resource, []error) {
 	var (
@@ -253,8 +258,9 @@ func listSNSTopics(ctx context.Context, cfg aws.Config, s scope) ([]string, erro
 	return arns, nil
 }
 
-func listLoadBalancers(ctx context.Context, cfg aws.Config, s scope) ([]string, error) {
-	p := elbv2.NewDescribeLoadBalancersPaginator(elbv2.NewFromConfig(cfg, func(o *elbv2.Options) { o.Region = s.Region }), &elbv2.DescribeLoadBalancersInput{})
+func listLoadBalancersAndListeners(ctx context.Context, cfg aws.Config, s scope) ([]string, error) {
+	cl := elbv2.NewFromConfig(cfg, func(o *elbv2.Options) { o.Region = s.Region })
+	p := elbv2.NewDescribeLoadBalancersPaginator(cl, &elbv2.DescribeLoadBalancersInput{})
 	var arns []string
 	for p.HasMorePages() {
 		page, err := p.NextPage(ctx)
@@ -263,6 +269,16 @@ func listLoadBalancers(ctx context.Context, cfg aws.Config, s scope) ([]string, 
 		}
 		for _, lb := range page.LoadBalancers {
 			arns = append(arns, aws.ToString(lb.LoadBalancerArn))
+			lp := elbv2.NewDescribeListenersPaginator(cl, &elbv2.DescribeListenersInput{LoadBalancerArn: lb.LoadBalancerArn})
+			for lp.HasMorePages() {
+				lpage, err := lp.NextPage(ctx)
+				if err != nil {
+					return nil, err
+				}
+				for _, l := range lpage.Listeners {
+					arns = append(arns, aws.ToString(l.ListenerArn))
+				}
+			}
 		}
 	}
 	return arns, nil

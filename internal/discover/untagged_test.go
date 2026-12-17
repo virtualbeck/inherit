@@ -80,3 +80,50 @@ func TestDefaultVPCsAndSecurityGroupsAreLeftToTheGapFiller(t *testing.T) {
 		t.Errorf("security groups: %v", groups)
 	}
 }
+
+func TestCloudControlIdentifiersBecomeTheTaggingAPIARNs(t *testing.T) {
+	s := scope{Region: "us-west-2", Partition: "aws", Account: "111111111111"}
+	want := map[string][2]string{
+		"AWS::DynamoDB::Table":          {"orders", "arn:aws:dynamodb:us-west-2:111111111111:table/orders"},
+		"AWS::CloudFront::Distribution": {"E2EXAMPLE12345", "arn:aws:cloudfront::111111111111:distribution/E2EXAMPLE12345"},
+		"AWS::EC2::EIP":                 {"203.0.113.10|eipalloc-0123456789abcdef0", "arn:aws:ec2:us-west-2:111111111111:elastic-ip/eipalloc-0123456789abcdef0"},
+		"AWS::EC2::RouteTable":          {"rtb-0123456789abcdef0", "arn:aws:ec2:us-west-2:111111111111:route-table/rtb-0123456789abcdef0"},
+		"AWS::Logs::LogGroup":           {"/aws/lambda/fn", "arn:aws:logs:us-west-2:111111111111:log-group:/aws/lambda/fn"},
+		"AWS::Cognito::UserPool":        {"us-west-2_EXAMPLE01", "arn:aws:cognito-idp:us-west-2:111111111111:userpool/us-west-2_EXAMPLE01"},
+		"AWS::ElasticLoadBalancingV2::TargetGroup": {
+			"arn:aws:elasticloadbalancing:us-west-2:111111111111:targetgroup/tg/0123456789abcdef",
+			"arn:aws:elasticloadbalancing:us-west-2:111111111111:targetgroup/tg/0123456789abcdef",
+		},
+		"AWS::Events::Rule":                    {"arn:aws:events:us-west-2:111111111111:rule/r", "arn:aws:events:us-west-2:111111111111:rule/r"},
+		"AWS::CloudFormation::Stack":           {"arn:aws:cloudformation:us-west-2:111111111111:stack/s/1", "arn:aws:cloudformation:us-west-2:111111111111:stack/s/1"},
+		"AWS::CertificateManager::Certificate": {"arn:aws:acm:us-west-2:111111111111:certificate/c", "arn:aws:acm:us-west-2:111111111111:certificate/c"},
+		"AWS::Backup::BackupPlan":              {"plan-0001", "arn:aws:backup:us-west-2:111111111111:backup-plan:plan-0001"},
+		"AWS::SSM::Parameter":                  {"/app/config", "arn:aws:ssm:us-west-2:111111111111:parameter/app/config"},
+		"AWS::KMS::Key":                        {"1234abcd", "arn:aws:kms:us-west-2:111111111111:key/1234abcd"},
+		"AWS::SQS::Queue":                      {"https://sqs.us-west-2.amazonaws.com/111111111111/orders", "arn:aws:sqs:us-west-2:111111111111:orders"},
+		"AWS::Kinesis::Stream":                 {"events", "arn:aws:kinesis:us-west-2:111111111111:stream/events"},
+		"AWS::Route53::HostedZone":             {"Z0EXAMPLE0000000000", "arn:aws:route53:::hostedzone/Z0EXAMPLE0000000000"},
+	}
+	for _, ct := range cloudControlTypes {
+		w, ok := want[ct.TypeName]
+		if !ok {
+			t.Errorf("%s: no expected ARN in this test", ct.TypeName)
+			continue
+		}
+		if got := ct.ARN(s, w[0]); got != w[1] {
+			t.Errorf("%s: got %s, want %s", ct.TypeName, got, w[1])
+		}
+	}
+}
+
+func TestGlobalTypesAreListedOnceFromTheirHomeRegion(t *testing.T) {
+	for _, ct := range cloudControlTypes {
+		global := ct.TypeName == "AWS::CloudFront::Distribution" || ct.TypeName == "AWS::Route53::HostedZone"
+		if (ct.HomeRegion != "") != global {
+			t.Errorf("%s: HomeRegion %q", ct.TypeName, ct.HomeRegion)
+		}
+	}
+	if g, r := len(cloudControlListers(true)), len(cloudControlListers(false)); g+r != len(cloudControlTypes) || g != 2 {
+		t.Errorf("listers: %d global + %d regional, %d types", g, r, len(cloudControlTypes))
+	}
+}

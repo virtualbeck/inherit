@@ -3,6 +3,8 @@ package discover
 import (
 	"context"
 	"fmt"
+	"slices"
+	"sync"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/ec2"
@@ -28,22 +30,28 @@ func (s scope) ec2ARN(kind, id string) string {
 // arnLister lists every resource of one kind by ARN, tagged or not.
 type arnLister func(ctx context.Context, cfg aws.Config, s scope) ([]string, error)
 
+// lister names every API its List calls: listers sharing an API never run at once, so no API sees more calls than a one-by-one sweep makes.
+type lister struct {
+	APIs []string
+	List arnLister
+}
+
 // The Tagging API never returns a resource that has never carried a tag.
 var (
-	regionalListers = []arnLister{
-		listLambdaFunctions,
-		listVPCs,
-		listSubnets,
-		listNetworkACLs,
-		listSecurityGroups,
-		listVolumes,
-		listDBInstances,
-		listDBClusters,
-		listSNSTopics,
-		listLoadBalancersAndListeners,
-		listTransferServersAndUsers,
+	regionalListers = []lister{
+		{[]string{"lambda"}, listLambdaFunctions},
+		{[]string{"ec2"}, listVPCs},
+		{[]string{"ec2"}, listSubnets},
+		{[]string{"ec2"}, listNetworkACLs},
+		{[]string{"ec2"}, listSecurityGroups},
+		{[]string{"ec2"}, listVolumes},
+		{[]string{"rds"}, listDBInstances},
+		{[]string{"rds"}, listDBClusters},
+		{[]string{"sns"}, listSNSTopics},
+		{[]string{"elasticloadbalancing"}, listLoadBalancersAndListeners},
+		{[]string{"transfer"}, listTransferServersAndUsers},
 	}
-	globalListers = []arnLister{listS3Buckets}
+	globalListers = []lister{{[]string{"s3"}, listS3Buckets}}
 )
 
 func init() {
@@ -51,20 +59,52 @@ func init() {
 	globalListers = append(globalListers, cloudControlListers(true)...)
 }
 
-func untagged(ctx context.Context, cfg aws.Config, s scope, listers []arnLister) ([]model.Resource, []error) {
+func untagged(ctx context.Context, cfg aws.Config, s scope, listers []lister) ([]model.Resource, []error) {
+	locks := map[string]*sync.Mutex{}
+	for _, l := range listers {
+		for _, api := range l.APIs {
+			if locks[api] == nil {
+				locks[api] = &sync.Mutex{}
+			}
+		}
+	}
+
+	type result struct {
+		arns []string
+		err  error
+	}
+	results := make([]result, len(listers))
+	var wg sync.WaitGroup
+	for i, l := range listers {
+		wg.Go(func() {
+			apis := slices.Sorted(slices.Values(l.APIs)) // one lock order everywhere, so no deadlock
+			apis = slices.Compact(apis)
+			for _, api := range apis {
+				locks[api].Lock()
+			}
+			defer func() {
+				for _, api := range apis {
+					locks[api].Unlock()
+				}
+			}()
+			arns, err := l.List(ctx, cfg, s)
+			results[i] = result{arns, err}
+		})
+	}
+	wg.Wait()
+
 	var (
 		out  []model.Resource
 		errs []error
 	)
-	for _, list := range listers {
-		arns, err := list(ctx, cfg, s)
-		if err != nil {
-			errs = append(errs, fmt.Errorf("%s: list untagged: %w", s.Region, err))
+	for _, r := range results {
+		if r.err != nil {
+			errs = append(errs, fmt.Errorf("%s: list untagged: %w", s.Region, r.err))
 			continue
 		}
-		for _, arn := range arns {
-			if r, ok := resourceFromARN(arn); ok {
-				out = append(out, r)
+		for _, arn := range r.arns {
+			if res, ok := resourceFromARN(arn); ok {
+				out = append(out, res)
 			}
 		}
 	}

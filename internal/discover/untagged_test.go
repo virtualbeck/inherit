@@ -3,7 +3,10 @@ package discover
 import (
 	"context"
 	"errors"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	ec2types "github.com/aws/aws-sdk-go-v2/service/ec2/types"
@@ -12,16 +15,16 @@ import (
 )
 
 func TestUntaggedResolvesListedARNsAndSkipsFailedListers(t *testing.T) {
-	listers := []arnLister{
-		func(context.Context, aws.Config, scope) ([]string, error) {
+	listers := []lister{
+		{APIs: []string{"a"}, List: func(context.Context, aws.Config, scope) ([]string, error) {
 			return []string{"arn:aws:lambda:us-east-1:111111111111:function:never-tagged", "not-an-arn"}, nil
-		},
-		func(context.Context, aws.Config, scope) ([]string, error) {
+		}},
+		{APIs: []string{"a"}, List: func(context.Context, aws.Config, scope) ([]string, error) {
 			return []string{"arn:aws:s3:::partial-page"}, errors.New("AccessDenied")
-		},
-		func(context.Context, aws.Config, scope) ([]string, error) {
+		}},
+		{APIs: []string{"a"}, List: func(context.Context, aws.Config, scope) ([]string, error) {
 			return []string{"arn:aws:s3:::never-tagged-bucket"}, nil
-		},
+		}},
 	}
 
 	got, errs := untagged(context.Background(), aws.Config{}, scope{Region: "us-east-1", Partition: "aws", Account: "111111111111"}, listers)
@@ -125,5 +128,68 @@ func TestGlobalTypesAreListedOnceFromTheirHomeRegion(t *testing.T) {
 	}
 	if g, r := len(cloudControlListers(true)), len(cloudControlListers(false)); g+r != len(cloudControlTypes) || g != 2 {
 		t.Errorf("listers: %d global + %d regional, %d types", g, r, len(cloudControlTypes))
+	}
+}
+
+func TestListersSharingAnAPINeverRunAtOnce(t *testing.T) {
+	var active, peak atomic.Int32
+	track := func(context.Context, aws.Config, scope) ([]string, error) {
+		n := active.Add(1)
+		for {
+			p := peak.Load()
+			if n <= p || peak.CompareAndSwap(p, n) {
+				break
+			}
+		}
+		time.Sleep(20 * time.Millisecond)
+		active.Add(-1)
+		return nil, nil
+	}
+	listers := []lister{
+		{APIs: []string{"ec2"}, List: track},
+		{APIs: []string{"cloudcontrol", "ec2"}, List: track},
+		{APIs: []string{"ec2"}, List: track},
+	}
+
+	untagged(context.Background(), aws.Config{}, scope{}, listers)
+
+	if peak.Load() != 1 {
+		t.Errorf("listers sharing ec2 overlapped: peak %d", peak.Load())
+	}
+}
+
+func TestListersOnDifferentAPIsRunAtOnce(t *testing.T) {
+	var arrived sync.WaitGroup
+	arrived.Add(2)
+	meet := func(context.Context, aws.Config, scope) ([]string, error) {
+		arrived.Done()
+		done := make(chan struct{})
+		go func() { arrived.Wait(); close(done) }()
+		select {
+		case <-done:
+			return nil, nil
+		case <-time.After(2 * time.Second):
+			return nil, errors.New("ran alone")
+		}
+	}
+	listers := []lister{{APIs: []string{"lambda"}, List: meet}, {APIs: []string{"rds"}, List: meet}}
+
+	_, errs := untagged(context.Background(), aws.Config{}, scope{}, listers)
+
+	if len(errs) != 0 {
+		t.Errorf("listers on different APIs ran one after another: %v", errs)
+	}
+}
+
+func TestEveryListerNamesTheAPIsItCalls(t *testing.T) {
+	for i, l := range append(append([]lister{}, regionalListers...), globalListers...) {
+		if len(l.APIs) == 0 {
+			t.Errorf("lister %d names no API", i)
+		}
+	}
+	for _, ct := range cloudControlTypes {
+		if ct.API == "" {
+			t.Errorf("%s: no underlying API", ct.TypeName)
+		}
 	}
 }

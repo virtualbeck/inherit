@@ -214,7 +214,7 @@ func scanCmd() *cobra.Command {
 	f.StringVarP(&out, "out", "o", "", "output directory (default: ./inherit-<account>, timestamped if it already exists)")
 	f.StringSliceVar(&servicesExclude, "services-exclude", nil, "AWS services or service:type to skip")
 	f.StringSliceVar(&servicesInclude, "services-include", nil, "scan ONLY these AWS services")
-	f.BoolVar(&includeEphemeral, "include-ephemeral", false, "keep snapshots / AMIs / backups (skipped by default)")
+	f.BoolVar(&includeEphemeral, "include-ephemeral", false, "keep snapshots / AMIs / backups / running ECS tasks (skipped by default)")
 	f.StringArrayVar(&baselineMatch, "baseline", nil, "regex for organization-specific baseline, matched against IDs, ARNs and config values (repeatable)")
 	f.BoolVar(&includeDefaults, "include-defaults", false, "keep AWS-created default VPCs/SGs and per-region setting singletons, and every region (pruned by default)")
 	f.BoolVar(&describeUnmapped, "describe-unmapped", true, "record Cloud Control's read-only description of resources with no Terraform mapping or no hydrator in inventory.json; plan-tested types also get HCL")

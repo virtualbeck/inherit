@@ -102,7 +102,7 @@ inherit scan --regions us-east-1,eu-west-1       # narrow the regions
 inherit scan --services-exclude cloudformation,guardduty    # skip whole services
 inherit scan --services-exclude cloudformation:stackset     # ...or one resource type
 inherit scan --services-include ec2,s3           # scan ONLY these services
-inherit scan --include-ephemeral                 # keep snapshots / AMIs / backups
+inherit scan --include-ephemeral                 # keep snapshots / AMIs / backups / running ECS tasks
 inherit scan --include-defaults                  # keep default VPCs + per-region singletons
 inherit scan --baseline '^123456789012-reports$'  # also treat matching resources as org baseline
 inherit scan --include-baseline                  # emit org baseline too (left out by default)

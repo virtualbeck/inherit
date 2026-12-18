@@ -55,6 +55,7 @@ var ephemeral = map[[2]string]bool{
 	{"sagemaker", "transform-job"}:                 true,
 	{"cloudformation", "changeSet"}:                true,
 	{"connect", "contact-evaluation"}:              true,
+	{"ecs", "task"}:                                true, // running tasks are runtime state started by services
 }
 
 func IsEphemeral(r model.Resource) bool { return ephemeral[[2]string{r.Service, r.Type}] }

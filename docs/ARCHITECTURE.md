@@ -4,7 +4,7 @@
 cmd/inherit         main: calls internal/cli
 internal/cli        scan / generate / plan / import commands, the import drivers
 internal/awsx       AWS config loading, region listing, the read-only signing guard
-internal/discover   resourcegroupstaggingapi sweep, include/exclude filters
+internal/discover   resourcegroupstaggingapi sweep, untagged listers, include/exclude filters
 internal/hydrate    per-type Describe/Get hydrators, fanouts, gap-fillers, Generic()
 internal/prune      drops AWS-materialized noise (default VPCs, region singletons)
 internal/redact     moves secret values out of the inventory
@@ -59,6 +59,11 @@ re-runs `emit` from it offline.
   (SNS subscriptions off a topic). `registry` / `fanoutRegistry` / `arnToTF`
   in `internal/hydrate/registry.go` are the source of truth.
   `docs/COVERAGE.md` is generated from them (`make coverage`).
+- The tagging API skips resources that never carried a tag, so `discover`
+  also lists common types directly (`internal/discover/untagged.go`) and
+  through Cloud Control (`cloudControlTypes` in `cloudcontrol.go`). Listers
+  run concurrently, but those sharing an API take turns, so no API sees more
+  concurrent calls than a one-by-one sweep. Tagged copies win on duplicates.
 - Gap-fillers cover what the tagging API never returns.
   `registerGlobalGapFiller` is for region-agnostic APIs (IAM: running it per
   region would duplicate every result), `registerGapFiller` for per-region

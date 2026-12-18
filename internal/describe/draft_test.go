@@ -69,3 +69,17 @@ func TestDraftEntryIsReadyToPaste(t *testing.T) {
 		t.Errorf("entry:\n%s\nwant:\n%s", got, want)
 	}
 }
+
+func TestRenamesAreOnlySuggestedBetweenValuesOfTheSameKind(t *testing.T) {
+	a := "arn:aws:kinesisvideo:us-east-1:111111111111:stream/cam/1"
+	res := []model.Resource{stream(a, a, map[string]any{"Name": "cam", "DeviceNameConfig": map[string]any{"Enabled": false}})}
+
+	d, err := DraftFor(res, "AWS::KinesisVideo::Stream", "aws_kinesis_video_stream")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if len(d.Renames) != 0 {
+		t.Errorf("suggested %v: an object can't become the string device_name", d.Renames)
+	}
+}

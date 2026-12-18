@@ -37,6 +37,12 @@ var allowlist = map[string]emittable{
 	},
 }
 
+// Allowlisted says whether a CloudFormation type is emitted from its description.
+func Allowlisted(cfnType string) bool {
+	_, ok := allowlist[cfnType]
+	return ok
+}
+
 // EmittableTFTypes lists the Terraform types the allowlist can produce.
 func EmittableTFTypes() []string {
 	var out []string

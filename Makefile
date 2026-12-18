@@ -13,7 +13,7 @@ LDFLAGS := -s -w \
 
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
-.PHONY: all build dev dist test integration vet fmt lint coverage schema cfntypes ccplan demo
+.PHONY: all build dev dist test integration vet fmt lint coverage schema cfntypes ccdraft ccplan demo
 
 all: vet test build
 
@@ -71,6 +71,11 @@ schema:
 # re-lists the CloudFormation types Cloud Control can describe (needs AWS credentials)
 cfntypes:
 	$(GO) run ./internal/describe/gencfntypes
+
+# drafts allowlist entries from a scan's Cloud Control descriptions (offline)
+#   make ccdraft INV=inherit-<account>/inventory.json [CFN=AWS::X::Y]
+ccdraft:
+	$(GO) run ./internal/describe/ccdraft -inventory $(INV) $(if $(CFN),-cfn $(CFN))
 
 # gate for the Cloud Control allowlist: read-only plan of Cloud Control-built config (needs AWS credentials)
 #   make ccplan INV=inherit-<account>/inventory.json

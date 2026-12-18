@@ -28,6 +28,31 @@ var cloudControlFixtures = map[string]model.Resource{
 			"KmsKeyId": "arn:aws:kms:us-east-1:123456789012:key/example", "StreamStorageConfiguration": map[string]any{"DefaultStorageTier": "HOT"},
 		}},
 	},
+	"aws_ec2_network_insights_access_scope": {
+		ARN: "arn:aws:ec2:us-east-1:123456789012:network-insights-access-scope/nis-0123456789abcdef0", Service: "ec2", Type: "network-insights-access-scope", Region: "us-east-1",
+		CloudControl: &model.CloudControlConfig{TypeName: "AWS::EC2::NetworkInsightsAccessScope", Identifier: "nis-0123456789abcdef0", Properties: map[string]any{
+			"NetworkInsightsAccessScopeId": "nis-0123456789abcdef0", "CreatedDate": "2026-01-01T00:00:00.000Z",
+			"MatchPaths": []any{map[string]any{
+				"Source":      map[string]any{"ResourceStatement": map[string]any{"ResourceTypes": []any{"AWS::EC2::InternetGateway"}}},
+				"Destination": map[string]any{"ResourceStatement": map[string]any{"ResourceTypes": []any{"AWS::EC2::Instance"}}},
+			}},
+		}},
+	},
+	"aws_transfer_workflow": {
+		ARN: "arn:aws:transfer:us-east-1:123456789012:workflow/w-0123456789abcdef0", Service: "transfer", Type: "workflow", Region: "us-east-1",
+		CloudControl: &model.CloudControlConfig{TypeName: "AWS::Transfer::Workflow", Identifier: "w-0123456789abcdef0", Properties: map[string]any{
+			"WorkflowId": "w-0123456789abcdef0", "Description": "tag uploads",
+			"Steps": []any{map[string]any{"Type": "TAG", "TagStepDetails": map[string]any{
+				"Name": "tag", "Tags": []any{map[string]any{"Key": "src", "Value": "sftp"}}, "SourceFileLocation": "${original.file}"}}},
+		}},
+	},
+	"aws_resourcegroups_group": {
+		ARN: "arn:aws:resource-groups:us-east-1:123456789012:group/patch", Service: "resource-groups", Type: "group", Region: "us-east-1",
+		CloudControl: &model.CloudControlConfig{TypeName: "AWS::ResourceGroups::Group", Identifier: "patch", Properties: map[string]any{
+			"Name": "patch", "ResourceQuery": map[string]any{"Type": "TAG_FILTERS_1_0", "Query": map[string]any{
+				"ResourceTypeFilters": []any{"AWS::EC2::Instance"}, "TagFilters": []any{map[string]any{"Key": "Patch Group", "Values": []any{}}}}},
+		}},
+	},
 }
 
 func TestCloudControlAllowlistValidates(t *testing.T) {

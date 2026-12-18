@@ -20,9 +20,30 @@ type emittable struct {
 	Renames map[string]string
 	// Supports is false for property shapes no real plan has checked yet.
 	Supports func(props map[string]any) bool
+	// Shape rewrites properties in place for a nested value generalize can't reach.
+	Shape func(props map[string]any)
 }
 
 var allowlist = map[string]emittable{
+	"AWS::EC2::NetworkInsightsAccessScope": {
+		TFType:   "aws_ec2_network_insights_access_scope",
+		ImportID: func(r model.Resource) string { return r.CloudControl.Identifier },
+	},
+	"AWS::Transfer::Workflow": {
+		TFType:   "aws_transfer_workflow",
+		ImportID: func(r model.Resource) string { return r.CloudControl.Identifier },
+	},
+	"AWS::ResourceGroups::Group": {
+		TFType:   "aws_resourcegroups_group",
+		ImportID: func(r model.Resource) string { return r.CloudControl.Identifier },
+		Shape: func(props map[string]any) {
+			rq, _ := props["ResourceQuery"].(map[string]any)
+			if q, ok := rq["Query"].(map[string]any); ok {
+				b, _ := json.Marshal(q)
+				rq["Query"] = string(b)
+			}
+		},
+	},
 	"AWS::Lightsail::Instance": {
 		TFType:   "aws_lightsail_instance",
 		ImportID: func(r model.Resource) string { return r.CloudControl.Identifier },
@@ -100,6 +121,9 @@ func configFor(r model.Resource, e emittable) (map[string]any, error) {
 	var props map[string]any
 	if err := json.Unmarshal(b, &props); err != nil {
 		return nil, err
+	}
+	if e.Shape != nil {
+		e.Shape(props)
 	}
 	cfg, err := hydrate.Generic(generalize(props, r.CloudControl.TypeName, block), block, e.Renames)
 	if err != nil {

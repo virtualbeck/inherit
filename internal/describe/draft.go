@@ -54,6 +54,7 @@ func DraftFor(resources []model.Resource, cfnType, tfType string) (Draft, error)
 	}
 	d := Draft{CFNType: cfnType, TFType: tfType, MissingRequired: map[string]int{}, Filled: map[string]int{},
 		Dropped: map[string]int{}, ShapeMismatch: map[string]int{}, Renames: map[string]string{}, ImportByARN: true}
+	complexValue := map[string]bool{}
 	for _, r := range resources {
 		if r.CloudControl == nil || r.CloudControl.TypeName != cfnType {
 			continue
@@ -101,6 +102,9 @@ func DraftFor(resources []model.Resource, cfnType, tfType string) (Draft, error)
 				}
 			default:
 				d.Dropped[k]++
+				_, isMap := v.(map[string]any)
+				_, isList := v.([]any)
+				complexValue[k] = isMap || isList
 			}
 		}
 	}
@@ -109,14 +113,28 @@ func DraftFor(resources []model.Resource, cfnType, tfType string) (Draft, error)
 	}
 	d.Unfilled = unfilled(block, d.Filled)
 	claimed := map[string]bool{}
+	sameKind := func(prop, attr string) bool { return complexValue[prop] == complexAttr(block, attr) }
 	for _, k := range slices.Sorted(maps.Keys(d.Dropped)) {
 		prop := nameconv.Snake(k)
-		if best := closest(prop, d.Unfilled, claimed); best != "" {
+		candidates := slices.DeleteFunc(slices.Clone(d.Unfilled), func(attr string) bool { return !sameKind(k, attr) })
+		if best := closest(prop, candidates, claimed); best != "" {
 			d.Renames[prop] = best
 			claimed[best] = true
 		}
 	}
 	return d, nil
+}
+
+// complexAttr is true for attributes that hold objects or lists, and for nested blocks.
+func complexAttr(block *tfschema.Block, name string) bool {
+	if _, ok := block.NestedBlock(name); ok {
+		return true
+	}
+	a, ok := block.Attr(name)
+	if !ok || a.Type == nil {
+		return a != nil && a.Nested != nil
+	}
+	return a.Nested != nil || a.Type.Kind != tfschema.KindString && a.Type.Kind != tfschema.KindNumber && a.Type.Kind != tfschema.KindBool
 }
 
 func unfilled(block *tfschema.Block, filled map[string]int) []string {

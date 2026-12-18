@@ -39,7 +39,8 @@ inherit import inherit-<account>                # bring every resource into loca
 2. **Hydrate.** A per-resource-type fetcher calls the specific
    `Describe`/`Get` operations for full configuration. Resources with no
    Terraform mapping are described through Cloud Control's `GetResource`
-   instead, into `inventory.json` only: no HCL is generated for them.
+   instead, into `inventory.json`. Only types a real plan has checked
+   ([docs/CLOUDCONTROL.md](docs/CLOUDCONTROL.md)) also get HCL.
 3. **Prune.** Drop unused, default resources from the report, when unused.
 4. **Redact.** As described under [Secrets](#secrets).
 5. **Generate.** The AWS provider's own JSON schema tells the
@@ -139,7 +140,7 @@ import non-existent remote object" for something deleted in between).
 inherit-123456789012/
   inventory.json          what was discovered (secrets redacted)
   inventory.secrets.json  the redacted values (gitignored; never commit it)
-  coverage.json           type counts only: hydrated, awaiting a hydrator, unmapped, described, failed, skipped, baseline
+  coverage.json           type counts only: hydrated, awaiting a hydrator, unmapped, described, cloudcontrol_hydrated, failed, skipped, baseline
   .gitignore              secrets, state and plan files, .terraform/
   versions.tf             required OpenTofu/provider versions
   providers.tf            the aws provider, plus one alias per extra region
@@ -178,7 +179,8 @@ a secret store.
 - Cloud Control descriptions of unmapped resources never include write-only
   properties (passwords and the like). On top of that, any string under a
   secret-sounding name (`password`, `secret`, `token`, `private_key`,
-  `credential`, ...) and any access key ID is redacted
+  `credential`, `user_data`, ...) and any access key ID is redacted, in the
+  description and in any config built from it
 
 Note that `terraform.tfstate` holds real attribute values once you import.
 It's gitignored; treat it as sensitive.

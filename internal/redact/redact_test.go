@@ -261,3 +261,24 @@ func TestCloudControlPropertiesLoseSecretLookingValues(t *testing.T) {
 		t.Errorf("non-secret values changed: %+v", props)
 	}
 }
+
+func TestConfigBuiltFromCloudControlIsRedactedLikeItsProperties(t *testing.T) {
+	inv := &model.Inventory{Resources: []model.Resource{{
+		ARN: "arn:aws:lightsail:us-east-1:111111111111:Instance/x", TFType: "aws_lightsail_instance",
+		CloudControl: &model.CloudControlConfig{TypeName: "AWS::Lightsail::Instance", Identifier: "web-1", Properties: map[string]any{"UserData": "#!/bin/sh\nexport TOKEN=abc"}},
+		Config:       map[string]any{"name": "web-1", "user_data": "#!/bin/sh\nexport TOKEN=abc", "auth_token": "tok", "bundle_id": "nano_3_0"},
+	}}}
+
+	Split(inv)
+
+	cfg := inv.Resources[0].Config
+	if cfg["user_data"] != Sentinel || cfg["auth_token"] != Sentinel {
+		t.Errorf("config kept secrets: %#v", cfg)
+	}
+	if cfg["name"] != "web-1" || cfg["bundle_id"] != "nano_3_0" {
+		t.Errorf("config lost plain values: %#v", cfg)
+	}
+	if inv.Resources[0].CloudControl.Properties["UserData"] != Sentinel {
+		t.Errorf("properties kept user data: %#v", inv.Resources[0].CloudControl.Properties)
+	}
+}

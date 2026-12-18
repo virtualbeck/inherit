@@ -93,6 +93,28 @@ func TestCoverageCountsCloudControlDescribedTypesWithoutTheirProperties(t *testi
 	}
 }
 
+func TestCoverageKeepsCloudControlBuiltConfigApartFromHydrators(t *testing.T) {
+	cc := &model.CloudControlConfig{TypeName: "AWS::Lightsail::Instance", Identifier: "web-1"}
+	inv := model.Inventory{Resources: []model.Resource{
+		{Service: "lightsail", Type: "Instance", TFType: "aws_lightsail_instance", Config: map[string]any{"name": "web-1"}, CloudControl: cc},
+		{Service: "s3", TFType: "aws_s3_bucket", Config: map[string]any{}},
+	}}
+	b, err := json.Marshal(coverageReport(inv, hydrate.Stats{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var r struct {
+		HydratedByType       map[string]int `json:"hydrated_by_type"`
+		CloudControlHydrated map[string]int `json:"cloudcontrol_hydrated"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.CloudControlHydrated["aws_lightsail_instance"] != 1 || r.HydratedByType["aws_lightsail_instance"] != 0 || r.HydratedByType["aws_s3_bucket"] != 1 {
+		t.Errorf("hydrated_by_type = %v, cloudcontrol_hydrated = %v", r.HydratedByType, r.CloudControlHydrated)
+	}
+}
+
 func TestEmittableLeavesBaselineOut(t *testing.T) {
 	inv := model.Inventory{Resources: []model.Resource{
 		{TFType: "aws_s3_bucket", ID: "app"},

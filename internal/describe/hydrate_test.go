@@ -105,3 +105,27 @@ func TestGenericRules(t *testing.T) {
 		t.Errorf("generalize = %#v", got)
 	}
 }
+
+func TestAMappedTypeAwaitingAHydratorIsEmittedFromItsDescription(t *testing.T) {
+	r := described("kinesisvideo", "stream", "arn:aws:kinesisvideo:us-east-1:111111111111:stream/cam/1", "AWS::KinesisVideo::Stream", "cam", map[string]any{"Name": "cam"})
+	r.TFType = "aws_kinesis_video_stream"
+	inv := &model.Inventory{Resources: []model.Resource{r}}
+
+	Hydrate(inv)
+
+	if got := inv.Resources[0]; got.Config["name"] != "cam" || got.ImportID == "" {
+		t.Errorf("not emitted: %#v", got)
+	}
+}
+
+func TestADescriptionNeverOverridesAnotherTerraformType(t *testing.T) {
+	r := described("kinesisvideo", "stream", "arn:aws:kinesisvideo:us-east-1:111111111111:stream/cam/1", "AWS::KinesisVideo::Stream", "cam", map[string]any{"Name": "cam"})
+	r.TFType = "aws_something_else"
+	inv := &model.Inventory{Resources: []model.Resource{r}}
+
+	Hydrate(inv)
+
+	if got := inv.Resources[0]; got.TFType != "aws_something_else" || got.Config != nil {
+		t.Errorf("retyped: %#v", got)
+	}
+}

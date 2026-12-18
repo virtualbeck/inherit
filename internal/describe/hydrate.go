@@ -59,11 +59,11 @@ func Hydrate(inv *model.Inventory) HydrateStats {
 	st := HydrateStats{Hydrated: map[string]int{}, Unsupported: map[string]int{}}
 	for i := range inv.Resources {
 		r := &inv.Resources[i]
-		if r.CloudControl == nil || r.TFType != "" || r.Config != nil {
+		if r.CloudControl == nil || r.Config != nil {
 			continue
 		}
 		e, ok := allowlist[r.CloudControl.TypeName]
-		if !ok {
+		if !ok || (r.TFType != "" && r.TFType != e.TFType) {
 			continue
 		}
 		if e.Supports != nil && !e.Supports(r.CloudControl.Properties) {

@@ -3,6 +3,7 @@ package describe
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"testing"
 
@@ -75,6 +76,7 @@ func TestTypeForMatchesARNServiceAndTypeToACloudFormationType(t *testing.T) {
 	cases := map[[2]string]string{
 		{"lightsail", "Instance"}:  "AWS::Lightsail::Instance",
 		{"kinesisvideo", "stream"}: "AWS::KinesisVideo::Stream",
+		{"dms", "cert"}:            "AWS::DMS::Certificate",
 	}
 	for in, want := range cases {
 		if got, ok := TypeFor(in[0], in[1]); !ok || got != want {
@@ -84,6 +86,18 @@ func TestTypeForMatchesARNServiceAndTypeToACloudFormationType(t *testing.T) {
 	for _, in := range [][2]string{{"payments", "payment-instrument"}, {"lightsail", ""}} {
 		if got, ok := TypeFor(in[0], in[1]); ok {
 			t.Errorf("TypeFor(%q, %q) = %q; want no match", in[0], in[1], got)
+		}
+	}
+}
+
+func TestEveryAliasTargetIsABundledCloudFormationType(t *testing.T) {
+	bundled := map[string]bool{}
+	for _, name := range strings.Fields(cfnTypesFile) {
+		bundled[name] = true
+	}
+	for arn, target := range arnTypeAliases {
+		if !bundled[target] {
+			t.Errorf("alias %q targets %q, which is not in cfntypes.txt", arn, target)
 		}
 	}
 }

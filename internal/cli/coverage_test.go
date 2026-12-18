@@ -67,6 +67,32 @@ func TestCoverageReportHoldsTypeCountsOnly(t *testing.T) {
 	}
 }
 
+func TestCoverageCountsCloudControlDescribedTypesWithoutTheirProperties(t *testing.T) {
+	inv := model.Inventory{Resources: []model.Resource{
+		{Service: "lightsail", Type: "Instance", CloudControl: &model.CloudControlConfig{TypeName: "AWS::Lightsail::Instance", Identifier: "web-1", Properties: map[string]any{"BundleId": "nano_3_0"}}},
+		{Service: "lightsail", Type: "Instance"},
+	}}
+	b, err := json.Marshal(coverageReport(inv, hydrate.Stats{Unmapped: map[string]int{"lightsail.Instance": 2}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, leak := range []string{"web-1", "nano_3_0", "AWS::Lightsail"} {
+		if strings.Contains(string(b), leak) {
+			t.Errorf("coverage report leaks %q: %s", leak, b)
+		}
+	}
+	var r struct {
+		Unmapped  map[string]int `json:"unmapped"`
+		Described map[string]int `json:"described"`
+	}
+	if err := json.Unmarshal(b, &r); err != nil {
+		t.Fatal(err)
+	}
+	if r.Unmapped["lightsail.Instance"] != 2 || r.Described["lightsail.Instance"] != 1 {
+		t.Errorf("unmapped = %v, described = %v; want 2 unmapped, 1 of them described", r.Unmapped, r.Described)
+	}
+}
+
 func TestEmittableLeavesBaselineOut(t *testing.T) {
 	inv := model.Inventory{Resources: []model.Resource{
 		{TFType: "aws_s3_bucket", ID: "app"},

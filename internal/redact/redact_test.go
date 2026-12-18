@@ -214,3 +214,50 @@ func TestSplitDeterministic(t *testing.T) {
 		}
 	}
 }
+
+func TestCloudControlPropertiesLoseSecretLookingValues(t *testing.T) {
+	inv := &model.Inventory{Resources: []model.Resource{{
+		ARN: "arn:aws:lightsail:us-east-1:111111111111:Database/db",
+		CloudControl: &model.CloudControlConfig{TypeName: "AWS::Lightsail::Database", Identifier: "db", Properties: map[string]any{
+			"MasterUserPassword": "hunter2",
+			"AuthToken":          "tok",
+			"Connection":         map[string]any{"ClientSecret": "s3cr3t", "Host": "db.internal"},
+			"Keys":               []any{map[string]any{"PrivateKey": "-----BEGIN"}},
+			"AccessKeyId":        "AKIAIOSFODNN7EXAMPLE",
+			"SecretArn":          "arn:aws:secretsmanager:us-east-1:111111111111:secret:x",
+			"TokenValidityUnits": "hours",
+			"PasswordLength":     float64(16),
+			"BundleId":           "micro_3_0",
+		}},
+	}}}
+
+	secrets := Split(inv)
+
+	props := inv.Resources[0].CloudControl.Properties
+	redacted := map[string]bool{}
+	for _, s := range secrets {
+		redacted[s.Path] = true
+	}
+	for _, path := range []string{
+		"cloudcontrol.properties.MasterUserPassword",
+		"cloudcontrol.properties.AuthToken",
+		"cloudcontrol.properties.Connection.ClientSecret",
+		"cloudcontrol.properties.Keys[0].PrivateKey",
+		"cloudcontrol.properties.AccessKeyId",
+	} {
+		if !redacted[path] {
+			t.Errorf("%s not redacted; secrets: %+v", path, secrets)
+		}
+	}
+	if props["MasterUserPassword"] != Sentinel || props["Connection"].(map[string]any)["ClientSecret"] != Sentinel {
+		t.Errorf("values left in place: %+v", props)
+	}
+	for _, k := range []string{"SecretArn", "TokenValidityUnits", "BundleId"} {
+		if props[k] == Sentinel {
+			t.Errorf("%s redacted; it names or sizes a secret, it isn't one", k)
+		}
+	}
+	if props["PasswordLength"] != float64(16) || props["Connection"].(map[string]any)["Host"] != "db.internal" {
+		t.Errorf("non-secret values changed: %+v", props)
+	}
+}

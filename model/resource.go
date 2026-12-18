@@ -24,6 +24,15 @@ type Resource struct {
 	Baseline string `json:"baseline,omitempty"`
 	// AdministeredBy is the account AWS reports as administering this resource's service from outside, such as an organization's Security Hub administrator.
 	AdministeredBy string `json:"administered_by,omitempty"`
+	// CloudControl is what Cloud Control reports for a resource with no Terraform mapping; nothing is emitted from it.
+	CloudControl *CloudControlConfig `json:"cloudcontrol,omitempty"`
+}
+
+// CloudControlConfig is one resource as Cloud Control's GetResource describes it, secrets redacted.
+type CloudControlConfig struct {
+	TypeName   string         `json:"type_name"`
+	Identifier string         `json:"identifier"`
+	Properties map[string]any `json:"properties,omitempty"`
 }
 
 type Inventory struct {

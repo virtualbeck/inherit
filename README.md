@@ -33,8 +33,9 @@ inherit import inherit-<account>                # bring every resource into loca
 ## How it works
 
 1. **Discover.** `resourcegroupstaggingapi:GetResources` swept across every
-   enabled region in parallel, plus gap-fillers for what that API never
-   returns.
+   enabled region in parallel, plus direct and Cloud Control listers for
+   resources that never carried a tag, and gap-fillers for what that API
+   never returns.
 2. **Hydrate.** A per-resource-type fetcher calls the specific
    `Describe`/`Get` operations for full configuration.
 3. **Prune.** Drop unused, default resources from the report, when unused.

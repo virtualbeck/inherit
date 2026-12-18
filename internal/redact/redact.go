@@ -42,10 +42,13 @@ func Split(inv *model.Inventory) []Secret {
 			continue
 		}
 		redactAccessKeyIDs(*r, r.Config, add)
+		if r.CloudControl != nil {
+			redactSecretNamed(*r, r.Config, "", add)
+		}
 		switch r.TFType {
 		case "aws_lambda_function":
 			redactLambdaEnv(*r, r.Config, add)
-		case "aws_instance", "aws_launch_template":
+		case "aws_instance", "aws_launch_template", "aws_lightsail_instance":
 			for _, k := range []string{"user_data", "user_data_base64"} {
 				if s, ok := r.Config[k].(string); ok && s != "" && s != Sentinel {
 					add(*r, k, s)
@@ -174,7 +177,7 @@ func joinPath(path, key string) string {
 
 // No per-type list covers Cloud Control properties, so any string under a secret-sounding name goes; names that only refer to or size a secret stay.
 var (
-	secretName    = regexp.MustCompile(`(?i)(passw(or)?d|secret|token|private_?key|credential|api_?key|auth_?key|connection_?string)`)
+	secretName    = regexp.MustCompile(`(?i)(passw(or)?d|secret|token|private_?key|credential|api_?key|auth_?key|connection_?string|user_?data)`)
 	notSecretName = regexp.MustCompile(`(?i)(arn|id|ids|name|names|type|units|validity|ttl|length|enabled|policy|version|count|duration|expiration|location|path)$`)
 )
 

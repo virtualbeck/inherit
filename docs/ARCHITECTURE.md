@@ -6,6 +6,7 @@ internal/cli        scan / generate / plan / import commands, the import drivers
 internal/awsx       AWS config loading, region listing, the read-only signing guard
 internal/discover   resourcegroupstaggingapi sweep, untagged listers, include/exclude filters
 internal/hydrate    per-type Describe/Get hydrators, fanouts, gap-fillers, Generic()
+internal/describe   Cloud Control description of unmapped resources (inventory only, never emitted)
 internal/prune      drops AWS-materialized noise (default VPCs, region singletons)
 internal/redact     moves secret values out of the inventory
 internal/emit       inventory -> HCL project (schema-driven, hclwrite)
@@ -16,7 +17,7 @@ model               the inventory.json schema (Inventory, Resource)
 tfschema            the bundled hashicorp/aws provider schema + its loader
 ```
 
-Pipeline: `discover` → `hydrate` → `prune` → `redact` → write
+Pipeline: `discover` → `hydrate` → `describe` → `prune` → `redact` → write
 `inventory.json` → `emit` → optionally `tf` drives init/validate/plan/import.
 `inventory.json` is the seam between the two halves: `inherit generate`
 re-runs `emit` from it offline.
@@ -64,6 +65,12 @@ re-runs `emit` from it offline.
   through Cloud Control (`cloudControlTypes` in `cloudcontrol.go`). Listers
   run concurrently, but those sharing an API take turns, so no API sees more
   concurrent calls than a one-by-one sweep. Tagged copies win on duplicates.
+- `describe` maps an unmapped resource's ARN service and type to a
+  CloudFormation type by name (`internal/describe/cfntypes.txt`, refreshed by
+  `make cfntypes`), lists that type once per region and matches identifiers to
+  ARNs: whole ARN path segments, else an ARN-valued property. One Cloud
+  Control call at a time per region. Its properties are redacted by name
+  (`redact`), and `emit` never reads them.
 - Gap-fillers cover what the tagging API never returns.
   `registerGlobalGapFiller` is for region-agnostic APIs (IAM: running it per
   region would duplicate every result), `registerGapFiller` for per-region

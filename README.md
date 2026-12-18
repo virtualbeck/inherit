@@ -37,7 +37,9 @@ inherit import inherit-<account>                # bring every resource into loca
    resources that never carried a tag, and gap-fillers for what that API
    never returns.
 2. **Hydrate.** A per-resource-type fetcher calls the specific
-   `Describe`/`Get` operations for full configuration.
+   `Describe`/`Get` operations for full configuration. Resources with no
+   Terraform mapping are described through Cloud Control's `GetResource`
+   instead, into `inventory.json` only: no HCL is generated for them.
 3. **Prune.** Drop unused, default resources from the report, when unused.
 4. **Redact.** As described under [Secrets](#secrets).
 5. **Generate.** The AWS provider's own JSON schema tells the
@@ -103,6 +105,7 @@ inherit scan --include-ephemeral                 # keep snapshots / AMIs / backu
 inherit scan --include-defaults                  # keep default VPCs + per-region singletons
 inherit scan --baseline '^123456789012-reports$'  # also treat matching resources as org baseline
 inherit scan --include-baseline                  # emit org baseline too (left out by default)
+inherit scan --describe-unmapped=false           # don't describe unmapped resources through Cloud Control
 inherit scan -e prod                             # label the example state key in backend.tf
 inherit scan --for-each=false                    # one block per resource, no for_each folding
 inherit scan --debug                             # per-region counts + every hydration error
@@ -136,7 +139,7 @@ import non-existent remote object" for something deleted in between).
 inherit-123456789012/
   inventory.json          what was discovered (secrets redacted)
   inventory.secrets.json  the redacted values (gitignored; never commit it)
-  coverage.json           type counts only: hydrated, awaiting a hydrator, unmapped, failed, skipped, baseline
+  coverage.json           type counts only: hydrated, awaiting a hydrator, unmapped, described, failed, skipped, baseline
   .gitignore              secrets, state and plan files, .terraform/
   versions.tf             required OpenTofu/provider versions
   providers.tf            the aws provider, plus one alias per extra region
@@ -172,6 +175,10 @@ a secret store.
   values are never read in the first place. 
 - ECS container `environment[]` values are **not** redacted: nothing reliably
   tells a secret apart from plain config
+- Cloud Control descriptions of unmapped resources never include write-only
+  properties (passwords and the like). On top of that, any string under a
+  secret-sounding name (`password`, `secret`, `token`, `private_key`,
+  `credential`, ...) and any access key ID is redacted
 
 Note that `terraform.tfstate` holds real attribute values once you import.
 It's gitignored; treat it as sensitive.

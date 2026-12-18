@@ -11,9 +11,12 @@ import (
 	"strings"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/cloudcontrol"
 	"github.com/spf13/cobra"
+
 	"github.com/virtualbeck/inherit/internal/awsx"
 	"github.com/virtualbeck/inherit/internal/baseline"
+	"github.com/virtualbeck/inherit/internal/describe"
 	"github.com/virtualbeck/inherit/internal/discover"
 	"github.com/virtualbeck/inherit/internal/hydrate"
 	"github.com/virtualbeck/inherit/internal/prune"
@@ -32,6 +35,7 @@ func scanCmd() *cobra.Command {
 		servicesInclude  []string
 		includeEphemeral bool
 		includeDefaults  bool
+		describeUnmapped bool
 		baselineMatch    []string
 		gen              genFlags
 		debug            bool
@@ -130,6 +134,16 @@ func scanCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if describeUnmapped && sum(st.Unmapped) > 0 {
+				fmt.Fprintln(os.Stderr, "describing unmapped resources through Cloud Control ...")
+				ds := describe.Unmapped(ctx, cloudcontrol.NewFromConfig(cfg), &inv)
+				fmt.Fprintf(os.Stderr, "  %d of %d unmapped resources described (inventory only, no HCL)\n", sum(ds.Described), sum(st.Unmapped))
+				if debug {
+					for _, e := range ds.Errors {
+						fmt.Fprintf(os.Stderr, "  ! %v\n", e)
+					}
+				}
+			}
 			inv.ToolVersion = version.Version
 			marked := baseline.Mark(&inv, patterns)
 			cov := coverageReport(inv, st)
@@ -198,6 +212,7 @@ func scanCmd() *cobra.Command {
 	f.BoolVar(&includeEphemeral, "include-ephemeral", false, "keep snapshots / AMIs / backups (skipped by default)")
 	f.StringArrayVar(&baselineMatch, "baseline", nil, "regex for organization-specific baseline, matched against IDs, ARNs and config values (repeatable)")
 	f.BoolVar(&includeDefaults, "include-defaults", false, "keep AWS-created default VPCs/SGs and per-region setting singletons, and every region (pruned by default)")
+	f.BoolVar(&describeUnmapped, "describe-unmapped", true, "record Cloud Control's read-only description of resources with no Terraform mapping in inventory.json (no HCL)")
 	gen.register(f)
 	f.BoolVar(&debug, "debug", false, "verbose diagnostics")
 	f.BoolVarP(&yes, "yes", "y", false, "skip the confirmation prompt")

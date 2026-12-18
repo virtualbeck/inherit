@@ -13,7 +13,7 @@ LDFLAGS := -s -w \
 
 PLATFORMS ?= linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64
 
-.PHONY: all build dev dist test integration vet fmt lint coverage schema demo
+.PHONY: all build dev dist test integration vet fmt lint coverage schema cfntypes demo
 
 all: vet test build
 
@@ -67,6 +67,10 @@ coverage:
 # re-bundles the latest hashicorp/aws 6.x provider schema (needs tofu/terraform)
 schema:
 	$(GO) run ./tfschema/cmd/genschema
+
+# re-lists the CloudFormation types Cloud Control can describe (needs AWS credentials)
+cfntypes:
+	$(GO) run ./internal/describe/gencfntypes
 
 VHS_IMAGE    ?= ghcr.io/charmbracelet/vhs:v0.12.1
 ALPINE_IMAGE ?= alpine:3.22

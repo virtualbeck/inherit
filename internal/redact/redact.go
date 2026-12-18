@@ -33,6 +33,11 @@ func Split(inv *model.Inventory) []Secret {
 
 	for i := range inv.Resources {
 		r := &inv.Resources[i]
+		if r.CloudControl != nil && r.CloudControl.Properties != nil {
+			const at = "cloudcontrol.properties"
+			redactAccessKeyIDsAt(*r, r.CloudControl.Properties, at, add)
+			redactSecretNamed(*r, r.CloudControl.Properties, at, add)
+		}
 		if r.Config == nil {
 			continue
 		}
@@ -165,4 +170,31 @@ func joinPath(path, key string) string {
 		return key
 	}
 	return path + "." + key
+}
+
+// No per-type list covers Cloud Control properties, so any string under a secret-sounding name goes; names that only refer to or size a secret stay.
+var (
+	secretName    = regexp.MustCompile(`(?i)(passw(or)?d|secret|token|private_?key|credential|api_?key|auth_?key|connection_?string)`)
+	notSecretName = regexp.MustCompile(`(?i)(arn|id|ids|name|names|type|units|validity|ttl|length|enabled|policy|version|count|duration|expiration|location|path)$`)
+)
+
+func redactSecretNamed(r model.Resource, v any, path string, add func(model.Resource, string, string)) {
+	switch m := v.(type) {
+	case map[string]any:
+		for _, k := range slices.Sorted(maps.Keys(m)) {
+			sub := joinPath(path, k)
+			if s, ok := m[k].(string); ok {
+				if s != "" && s != Sentinel && secretName.MatchString(k) && !notSecretName.MatchString(k) {
+					add(r, sub, s)
+					m[k] = Sentinel
+				}
+				continue
+			}
+			redactSecretNamed(r, m[k], sub, add)
+		}
+	case []any:
+		for i, e := range m {
+			redactSecretNamed(r, e, fmt.Sprintf("%s[%d]", path, i), add)
+		}
+	}
 }

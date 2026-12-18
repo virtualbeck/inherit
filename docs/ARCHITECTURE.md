@@ -65,7 +65,7 @@ re-runs `emit` from it offline.
   through Cloud Control (`cloudControlTypes` in `cloudcontrol.go`). Listers
   run concurrently, but those sharing an API take turns, so no API sees more
   concurrent calls than a one-by-one sweep. Tagged copies win on duplicates.
-- `describe` maps an unmapped resource's ARN service and type to a
+- `describe` maps an unmapped or hydrator-less resource's ARN service and type to a
   CloudFormation type by name (`internal/describe/cfntypes.txt`, refreshed by
   `make cfntypes`), lists that type once per region and matches identifiers to
   ARNs: whole ARN path segments, else an ARN-valued property. One Cloud

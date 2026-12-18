@@ -183,3 +183,22 @@ func TestOneCloudControlCallAtATimePerRegion(t *testing.T) {
 		}
 	}
 }
+
+func TestResourcesAwaitingAHydratorAreDescribedButFailedHydrationsAreNot(t *testing.T) {
+	f := newFake()
+	f.ids["us-east-1|AWS::Lightsail::Instance"] = []string{"web-1"}
+	f.props["web-1"] = `{"InstanceName":"web-1"}`
+	inv := &model.Inventory{Regions: []string{"us-east-1"}, Resources: []model.Resource{
+		{ARN: "arn:aws:lightsail:us-east-1:111111111111:Instance/web-1", Service: "lightsail", Type: "Instance", ID: "web-1", Region: "us-east-1", TFType: "aws_lightsail_instance"},
+		{ARN: "arn:aws:sqs:us-east-1:111111111111:q", Service: "sqs", Type: "", ID: "q", Region: "us-east-1", TFType: "aws_sqs_queue"},
+	}}
+
+	Unmapped(context.Background(), f, inv)
+
+	if inv.Resources[0].CloudControl == nil {
+		t.Error("a mapped type with no hydrator was not described")
+	}
+	if inv.Resources[1].CloudControl != nil {
+		t.Error("a resource whose hydrator failed was described")
+	}
+}

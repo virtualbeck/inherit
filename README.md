@@ -38,8 +38,8 @@ inherit import inherit-<account>                # bring every resource into loca
    never returns.
 2. **Hydrate.** A per-resource-type fetcher calls the specific
    `Describe`/`Get` operations for full configuration. Resources with no
-   Terraform mapping are described through Cloud Control's `GetResource`
-   instead, into `inventory.json`. Only types a real plan has checked
+   Terraform mapping or hydrator are described through Cloud Control's
+   `GetResource` instead, into `inventory.json`. Only types a real plan has checked
    ([docs/CLOUDCONTROL.md](docs/CLOUDCONTROL.md)) also get HCL.
 3. **Prune.** Drop unused, default resources from the report, when unused.
 4. **Redact.** As described under [Secrets](#secrets).
@@ -106,7 +106,7 @@ inherit scan --include-ephemeral                 # keep snapshots / AMIs / backu
 inherit scan --include-defaults                  # keep default VPCs + per-region singletons
 inherit scan --baseline '^123456789012-reports$'  # also treat matching resources as org baseline
 inherit scan --include-baseline                  # emit org baseline too (left out by default)
-inherit scan --describe-unmapped=false           # don't describe unmapped resources through Cloud Control
+inherit scan --describe-unmapped=false           # don't describe unmapped/hydrator-less resources through Cloud Control
 inherit scan -e prod                             # label the example state key in backend.tf
 inherit scan --for-each=false                    # one block per resource, no for_each folding
 inherit scan --debug                             # per-region counts + every hydration error

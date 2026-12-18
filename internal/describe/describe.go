@@ -13,6 +13,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/cloudcontrol"
 
+	"github.com/virtualbeck/inherit/internal/hydrate"
 	"github.com/virtualbeck/inherit/internal/par"
 	"github.com/virtualbeck/inherit/model"
 )
@@ -59,14 +60,14 @@ type group struct {
 	resources        []*model.Resource
 }
 
-// Unmapped describes every resource with no Terraform type through Cloud Control; regions run in parallel, one call at a time within each.
+// Unmapped describes every resource with no Terraform type or no hydrator through Cloud Control; regions run in parallel, one call at a time within each.
 func Unmapped(ctx context.Context, c Client, inv *model.Inventory) Stats {
 	st := Stats{Described: map[string]int{}}
 	byRegion := map[string][]*group{}
 	index := map[[2]string]*group{}
 	for i := range inv.Resources {
 		r := &inv.Resources[i]
-		if r.TFType != "" || r.Config != nil {
+		if r.Config != nil || (r.TFType != "" && hydrate.HasHydrator(r.TFType)) {
 			continue
 		}
 		typeName, ok := TypeFor(r.Service, r.Type)

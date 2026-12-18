@@ -1,7 +1,7 @@
 # Cloud Control
 
-Resources with no Terraform mapping are described through Cloud Control's
-read-only `GetResource` and recorded under `cloudcontrol` in `inventory.json`
+Resources with no Terraform mapping, or mapped to a type with no hydrator
+yet, are described through Cloud Control's read-only `GetResource` and recorded under `cloudcontrol` in `inventory.json`
 (`internal/describe`). For an allowlisted CloudFormation type that description
 also becomes Terraform config, so the resource is generated and imported like
 any other. `coverage.json` counts those under `cloudcontrol_hydrated`, apart
@@ -23,13 +23,19 @@ described only.
 
 1. Scan an account that has the type: it shows under `described` in
    `coverage.json`.
-2. Add an entry to `allowlist`: Terraform type, import ID, and any `Renames`
-   or `Supports` limits. Most names map on their own: `Generic()` snake-cases
-   property names, and `generalize` unwraps `<Type>Config`, turns
-   `<Type>Name` into `name` and objects bound for string attributes into JSON.
-3. `make ccplan INV=<scan>/inventory.json` rebuilds the config from the
+2. `make ccdraft INV=<scan>/inventory.json [CFN=AWS::X::Y]` (offline) reports,
+   per described type not yet allowlisted, what the generic rules fill, which
+   required attributes block emitting, which properties have no attribute
+   (with suggested renames) or need reshaping in code, and prints a draft
+   entry. The Terraform type comes from the resource's mapping or a name
+   match (`-tf` overrides it).
+3. Paste the entry into `allowlist` in `internal/describe/hydrate.go`. Check
+   the import ID in the provider docs: the draft can't tell an ARN import
+   from an identifier one unless Cloud Control's identifier is the ARN. Add
+   `Supports` limits for shapes the account doesn't show.
+4. `make ccplan INV=<scan>/inventory.json` rebuilds the config from the
    recorded descriptions (no rescan) and runs `tofu plan` on just those
-   resources. Fix renames until it passes; review any in-place changes.
-4. Add a made-up fixture to `cloudControlFixtures`
+   resources. Adjust `Renames` until it passes; review any in-place changes.
+5. Add a made-up fixture to `cloudControlFixtures`
    (`internal/emit/cloudcontrol_validate_test.go`) so CI validates the type,
    and a row to the table above.

@@ -161,6 +161,12 @@ var wafv2SwitchTypes = []string{
 }
 
 // CoveredTypes lists every emittable type, sorted.
+// HasHydrator says whether a Terraform type has a registered hydrator.
+func HasHydrator(tfType string) bool {
+	_, ok := registry[tfType]
+	return ok
+}
+
 func CoveredTypes() []string {
 	set := map[string]bool{}
 	for tf := range registry {

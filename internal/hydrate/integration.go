@@ -548,6 +548,8 @@ func hydrateCognitoPool(ctx context.Context, c *Clients, r model.Resource) (map[
 		cfg["email_configuration"] = ec
 	}
 
+	dropCognitoLegacyVerificationMessages(cfg)
+
 	// TOTP MFA is a separate call
 	if mfa, merr := cl.GetUserPoolMfaConfig(ctx, &cognitoidentityprovider.GetUserPoolMfaConfigInput{UserPoolId: &r.ID}); merr == nil {
 		if st := mfa.SoftwareTokenMfaConfiguration; st != nil {
@@ -555,6 +557,23 @@ func hydrateCognitoPool(ctx context.Context, c *Clients, r model.Resource) (map[
 		}
 	}
 	return cfg, nil
+}
+
+// DescribeUserPool mirrors each verification message at the top level, and the provider rejects both copies together.
+func dropCognitoLegacyVerificationMessages(cfg map[string]any) {
+	tmpl, _ := cfg["verification_message_template"].(map[string]any)
+	if l, ok := cfg["verification_message_template"].([]any); ok && len(l) == 1 {
+		tmpl, _ = l[0].(map[string]any)
+	}
+	for legacy, inTemplate := range map[string]string{
+		"email_verification_message": "email_message",
+		"email_verification_subject": "email_subject",
+		"sms_verification_message":   "sms_message",
+	} {
+		if _, ok := tmpl[inTemplate]; ok {
+			delete(cfg, legacy)
+		}
+	}
 }
 
 func cognitoStrAttr(name string, mutable, required bool, minLen, maxLen string) ciptypes.SchemaAttributeType {

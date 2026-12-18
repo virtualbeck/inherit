@@ -600,3 +600,39 @@ func TestHoistListAttr(t *testing.T) {
 		t.Errorf("variables.tf does not parse: %s", d)
 	}
 }
+
+func TestAnExternalRefNamedLikeAModuleArgumentGetsAPrefixedVariable(t *testing.T) {
+	inv := model.Inventory{
+		Account: "123456789012", Regions: []string{"us-east-1"},
+		Resources: []model.Resource{
+			{TFType: "aws_ec2_network_insights_path", Region: "us-east-1", ID: "nip-1", Tags: map[string]string{"Name": "probe"},
+				Config: map[string]any{"protocol": "tcp", "source": "eni-0123456789abcdef0", "destination": "eni-0fedcba9876543210"}},
+		},
+	}
+
+	dir := t.TempDir()
+	if _, err := Write(inv, dir, Options{}); err != nil {
+		t.Fatal(err)
+	}
+
+	root := read(t, dir, "main.tf")
+	sources := regexp.MustCompile(`(?m)^\s+source\s+= "([^"]*)"`).FindAllStringSubmatch(root, -1)
+	if len(sources) != 1 || !strings.HasPrefix(sources[0][1], "./modules/") {
+		t.Fatalf("module call should keep its one source path, got %v in:\n%s", sources, root)
+	}
+	if !strings.Contains(root, `"eni-0123456789abcdef0"`) {
+		t.Errorf("root main.tf should still pass the external ENI, got:\n%s", root)
+	}
+	for _, f := range []string{"variables.tf", "main.tf"} {
+		for _, mod := range []string{"network", "compute", "other"} {
+			path := filepath.Join(dir, "modules", mod, f)
+			b, err := os.ReadFile(path)
+			if err != nil {
+				continue
+			}
+			if regexp.MustCompile(`variable "source"|var\.source\b`).Match(b) {
+				t.Errorf("%s uses the reserved variable name source:\n%s", path, b)
+			}
+		}
+	}
+}

@@ -200,8 +200,17 @@ func externalRefCty(v any) (value cty.Value, isList bool, ok bool) {
 	}
 }
 
+// Terraform rejects these as variable names, and the root module call would read them as its own arguments.
+var reservedVariableNames = map[string]bool{
+	"source": true, "version": true, "providers": true, "count": true,
+	"for_each": true, "lifecycle": true, "depends_on": true, "locals": true,
+}
+
 // Bare attribute name first; prefix on value conflicts.
 func claimExternalRefName(m *modBuild, logicalName, attr string, value any) string {
+	if reservedVariableNames[attr] {
+		return logicalName + "_" + attr
+	}
 	if existing, ok := m.externalRefValues[attr]; ok {
 		if reflect.DeepEqual(existing, value) {
 			return attr

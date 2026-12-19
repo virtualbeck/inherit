@@ -129,3 +129,19 @@ func TestADescriptionNeverOverridesAnotherTerraformType(t *testing.T) {
 		t.Errorf("retyped: %#v", got)
 	}
 }
+
+func TestAResourceGroupQueryBecomesJSONText(t *testing.T) {
+	arn := "arn:aws:resource-groups:us-east-1:111111111111:group/patch"
+	inv := &model.Inventory{Resources: []model.Resource{described("resource-groups", "group", arn, "AWS::ResourceGroups::Group", "patch", map[string]any{
+		"Arn": arn, "Name": "patch",
+		"ResourceQuery": map[string]any{"Type": "TAG_FILTERS_1_0", "Query": map[string]any{"ResourceTypeFilters": []any{"AWS::EC2::Instance"}}},
+	})}}
+
+	Hydrate(inv)
+
+	r := inv.Resources[0]
+	want := map[string]any{"name": "patch", "resource_query": []any{map[string]any{"type": "TAG_FILTERS_1_0", "query": `{"ResourceTypeFilters":["AWS::EC2::Instance"]}`}}}
+	if r.TFType != "aws_resourcegroups_group" || r.ImportID != "patch" || !reflect.DeepEqual(r.Config, want) {
+		t.Errorf("got %s %q %#v", r.TFType, r.ImportID, r.Config)
+	}
+}

@@ -18,6 +18,9 @@ described only.
 | --- | --- | --- | --- | --- |
 | `AWS::KinesisVideo::Stream` | `aws_kinesis_video_stream` | ARN | 2026-12-18, 16 streams | 16 import, 0 change |
 | `AWS::Lightsail::Instance` | `aws_lightsail_instance` | name | 2026-12-18, 1 instance, no add-ons | 1 import, 0 change |
+| `AWS::EC2::NetworkInsightsAccessScope` | `aws_ec2_network_insights_access_scope` | ID | 2026-12-18, 12 scopes in 3 accounts | 12 import, 0 change |
+| `AWS::Transfer::Workflow` | `aws_transfer_workflow` | ID | 2026-12-18, 1 workflow | 1 import, 0 change |
+| `AWS::ResourceGroups::Group` | `aws_resourcegroups_group` | name | 2026-12-18, 1 tag-filter group | 1 import, 1 in-place (query whitespace, tags) |
 
 ## Adding a type
 

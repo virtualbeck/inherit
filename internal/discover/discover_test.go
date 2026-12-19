@@ -148,3 +148,27 @@ func TestConnectContactEvaluationIsEphemeral(t *testing.T) {
 		t.Error("connect.evaluation-form is configuration, not ephemeral")
 	}
 }
+
+func TestECSTaskIsEphemeralButNotItsDefinition(t *testing.T) {
+	res := []model.Resource{
+		{Service: "ecs", Type: "task"},
+		{Service: "ecs", Type: "task-definition"},
+		{Service: "ecs", Type: "service"},
+		{Service: "ecs", Type: "cluster"},
+	}
+
+	kept, _ := filterResources(res, nil, nil, nil, false)
+	if len(kept) != 3 {
+		t.Fatalf("kept = %+v, want everything but the task", kept)
+	}
+	for _, r := range kept {
+		if r.Type == "task" {
+			t.Errorf("ecs.task should be dropped by default")
+		}
+	}
+
+	kept, _ = filterResources(res, nil, nil, nil, true)
+	if len(kept) != 4 {
+		t.Errorf("kept = %d resources, want 4 with IncludeEphemeral", len(kept))
+	}
+}

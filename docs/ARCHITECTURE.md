@@ -92,7 +92,7 @@ re-runs `emit` from it offline.
 - `retypeSentinel` lets a hydrator redirect its resource to another Terraform
   type after hydration, for cases the ARN can't tell apart (a VPC's default
   NACL must import as `aws_default_network_acl`).
-- `discover.ephemeral` drops point-in-time artifacts (snapshots, AMIs,
+- `discover.ephemeral` drops point-in-time artifacts (snapshots, AMIs, running ECS tasks,
   backups) and anything emitted via a fanout/gap-filler, so the ARN sweep
   doesn't duplicate it.
 - Gap-filling convention: when a real account's `plan` shows an in-place

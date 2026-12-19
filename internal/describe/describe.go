@@ -34,10 +34,18 @@ func squash(s string) string {
 	return strings.NewReplacer("::", "", "-", "", "_", "").Replace(strings.ToLower(s))
 }
 
-// TypeFor names the CloudFormation type for an ARN's service and resource type, when one matches by name.
+// arnTypeAliases maps an ARN "service.type" whose name differs from its CloudFormation type.
+var arnTypeAliases = map[string]string{
+	"dms.cert": "AWS::DMS::Certificate",
+}
+
+// TypeFor names the CloudFormation type for an ARN's service and resource type, by alias or else by name.
 func TypeFor(service, arnType string) (string, bool) {
 	if service == "" || arnType == "" {
 		return "", false
+	}
+	if t, ok := arnTypeAliases[strings.ToLower(service+"."+arnType)]; ok {
+		return t, true
 	}
 	t, ok := cfnTypes[squash(service+arnType)]
 	return t, ok
